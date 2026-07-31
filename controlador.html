@@ -679,8 +679,38 @@ function renderPersonas(){
 window.verificar=(i,estado)=>{personas[i].verificado=estado};
 window.quitar=i=>{personas.splice(i,1);renderPersonas()};
 
-function agregarPayload(p){
-  if(!p||p.tipo!=='credencial-control-v1')throw new Error('El QR no pertenece a este prototipo.');
+function normalizarCredencial(p){
+  if(!p||typeof p!=='object')throw new Error('El contenido del QR no es válido.');
+
+  // Nuevo QR compacto.
+  if(Number(p.v)===1){
+    return {
+      tipo:'credencial-control-v1',
+      nombre:p.n||'',
+      ni:String(p.i||''),
+      jerarquia:p.j||'',
+      cuil:p.c||'',
+      destino:p.d||''
+    };
+  }
+
+  // Compatibilidad con QR generados por versiones anteriores.
+  if(p.tipo==='credencial-control-v1'){
+    return {
+      tipo:p.tipo,
+      nombre:p.nombre||'',
+      ni:String(p.ni||''),
+      jerarquia:p.jerarquia||'',
+      cuil:p.cuil||'',
+      destino:p.destino||''
+    };
+  }
+
+  throw new Error('El QR no pertenece al Sistema de Control Digital.');
+}
+
+function agregarPayload(datos){
+  const p=normalizarCredencial(datos);
   if(!/^\d{6}$/.test(p.ni||''))throw new Error('N.I. inválido.');
   if(personas.some(x=>x.ni===p.ni))throw new Error('Esta persona ya fue agregada.');
   personas.push({

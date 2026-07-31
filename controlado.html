@@ -44,7 +44,7 @@ button,.btn{border:0;border-radius:8px;padding:11px 14px;font-weight:700;cursor:
 .gracias{text-align:center;font-size:14px;font-weight:700;color:#0f5132;background:#ecfdf5;border:1px solid #86efac;border-radius:10px;padding:12px;margin-top:14px}
 @media(max-width:700px){.inst-head{grid-template-columns:1fr 1fr;gap:8px}.inst-col{font-size:10px}.inst-col img{height:120px;max-width:145px}.inst-title{font-size:21px}}
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script></head>
+<script src="qrcode-local.js"></script></head>
 <body><header class="app"><h1>Registro del personal controlado</h1><p>Generación de credencial QR</p></header>
 <main>
 <div class="notice"><b>Prototipo de prueba:</b> el QR de esta versión contiene los datos cargados. No lo utilice con CUIL ni datos reales hasta contar con servidor institucional y acceso autenticado.</div>
@@ -115,9 +115,28 @@ $('form').addEventListener('submit',e=>{
    $('cuil').focus();
    return alert(mensaje);
  }
- const payload={tipo:'credencial-control-v1',nombre,ni,jerarquia,cuil,destino,emitido:new Date().toISOString()};
+ // Formato compacto para evitar el error “code length overflow” en celulares.
+ const payload={
+   v:1,
+   n:nombre,
+   i:ni,
+   j:jerarquia,
+   c:cuil,
+   d:destino
+ };
  $('qr').innerHTML='';
- new QRCode($('qr'),{text:JSON.stringify(payload),width:260,height:260,correctLevel:QRCode.CorrectLevel.M});
+ try{
+   if(!window.LocalQRCode)throw new Error('No se cargó el generador QR local.');
+   LocalQRCode.render(
+     $('qr'),
+     JSON.stringify(payload),
+     {size:260,errorLevel:'L',quiet:4}
+   );
+ }catch(error){
+   console.error('Error generando QR:',error);
+   alert('No se pudo generar el QR. Actualice la página y vuelva a intentarlo. Detalle: '+error.message);
+   return;
+ }
  $('resumen').innerHTML=`<p><b>${jerarquia}</b><br>${nombre}<br>N.I. ${ni} · CUIL ${cuil}<br><b>Lugar donde presta servicios:</b> ${destino}</p><div class="gracias">Gracias por su colaboración, que tenga un buen servicio.</div>`;
  $('resultado').classList.remove('hidden'); $('resultado').scrollIntoView({behavior:'smooth'});
 });
