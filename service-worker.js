@@ -1,4 +1,4 @@
-const CACHE='control-digital-v8';
+const CACHE='control-digital-v9';
 const ASSETS=[
   './',
   './index.html',

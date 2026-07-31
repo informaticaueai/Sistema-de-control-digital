@@ -639,7 +639,11 @@ function fechaLarga(d){
   const dia=d.getDate();
   return `${dia} ${dia===1?'día':'días'} del mes de ${meses[d.getMonth()]} del año ${d.getFullYear()}`;
 }
-function hora(d){return d.toLocaleTimeString('es-AR',{hour:'2-digit',minute:'2-digit'})}
+function hora(d){
+  const horas=String(d.getHours()).padStart(2,'0');
+  const minutos=String(d.getMinutes()).padStart(2,'0');
+  return `${horas}:${minutos}`;
+}
 
 $('iniciar').onclick=()=>{
   if(!validarActuantes())return;
@@ -828,9 +832,9 @@ function construirActa(cerrar=false){
 
   const observacionTexto=escapar(v('observaciones')).replace(/\n+/g,' ');
   $('actaTexto').innerHTML=`
-  <p>En la Ciudad de ${escapar(v('localidad','Santa Fe'))}, Dpto. ${escapar(v('departamento','La Capital'))}, Provincia de Santa Fe, a los ${fechaLarga(inicio)}, siendo las ${hora(inicio)} horas, quien suscribe, ${escapar(principal)}, perteneciente a la Delegación Zona Centro Norte de la Unidad Especial de Asuntos Internos, labra la presente a fin de dejar debidamente documentado que${fraseAcompanante}, nos trasladamos en la ${escapar(v('tipoMovil','unidad móvil no identificable'))} Nro. ${escapar(v('movil'))}, a los fines de cumplimentar el contralor de servicio “${escapar(servicio)}” bajo Orden de Servicio N.º ${escapar(v('orden'))}. El control se realizó en ${escapar(v('direccion'))}, con ubicación registrada por el dispositivo: ${ubic}, entrevistando a personal perteneciente a ${escapar(dependencia)}, siendo ${plural?'los mismos':'el mismo'}:</p>
+  <p>En la Ciudad de ${escapar(v('localidad','Santa Fe'))}, Dpto. ${escapar(v('departamento','La Capital'))}, Provincia de Santa Fe, a los ${fechaLarga(inicio)}, siendo las ${hora(inicio)} Hs., quien suscribe, ${escapar(principal)}, perteneciente a la Delegación Zona Centro Norte de la Unidad Especial de Asuntos Internos, labra la presente a fin de dejar debidamente documentado que${fraseAcompanante}, nos trasladamos en la ${escapar(v('tipoMovil','unidad móvil no identificable'))} Nro. ${escapar(v('movil'))}, a los fines de cumplimentar el contralor de servicio “${escapar(servicio)}” bajo Orden de Servicio N.º ${escapar(v('orden'))}. El control se realizó en ${escapar(v('direccion'))}, con ubicación registrada por el dispositivo: ${ubic}, entrevistando a personal perteneciente a ${escapar(dependencia)}, siendo ${plural?'los mismos':'el mismo'}:</p>
   <ul class="acta-list">${lista}</ul>
-  <p>${fraseEquipo} ${fraseSuperior} <b>Observaciones:</b> ${observacionTexto}. Se hace constar que el horario matutino es de ${escapar(horarioMatutino)} Hs., mientras que el vespertino es de ${escapar(horarioVespertino)} Hs., y que cumplimentan el mismo bajo la modalidad de ${escapar(v('modalidad'))}. No siendo para más, siendo las ${hora(cierre)} horas, se da por finalizada la presente, la cual es ratificada por los funcionarios actuantes para debida constancia.</p>`;
+  <p>${fraseEquipo} ${fraseSuperior} <b>Observaciones:</b> ${observacionTexto}. Se hace constar que el horario matutino es de ${escapar(horarioMatutino)} Hs., mientras que el vespertino es de ${escapar(horarioVespertino)} Hs., y que cumplimentan el mismo bajo la modalidad de ${escapar(v('modalidad'))}. No siendo para más, siendo las ${hora(cierre)} Hs., se da por finalizada la presente, la cual es ratificada por los funcionarios actuantes para debida constancia.</p>`;
   return true;
 }
 
