@@ -65,6 +65,13 @@ button,.btn{border:0;border-radius:8px;padding:11px 14px;font-weight:700;cursor:
 .inst-title{text-align:center;font-size:24px;font-weight:800;letter-spacing:.3px;margin:10px 0 4px;color:#0f172a}
 .inst-sub{text-align:center;font-size:14px;color:#334155;margin-bottom:6px}
 #reader{max-width:520px;margin:16px auto 0}
+header.app{display:flex;justify-content:space-between;align-items:center;gap:14px}
+.session-box{display:flex;align-items:center;gap:9px;font-size:12px}
+.session-box button{padding:8px 10px}
+.auth-pending header.app,.auth-pending main{visibility:hidden}
+.auth-gate{display:none;position:fixed;inset:0;z-index:9999;background:#eef2f7;align-items:center;justify-content:center;text-align:center;padding:25px}
+.auth-pending .auth-gate{display:flex}
+.auth-gate>div{background:#fff;border:1px solid var(--borde);border-radius:12px;padding:24px;box-shadow:0 3px 12px #0f172a20}
 .preview-area{overflow:auto;background:#cbd5e1;padding:12px;border-radius:9px}
 .preview-area img{display:block;width:100%;max-width:794px;margin:auto;background:white;box-shadow:0 3px 12px #0003}
 .acta-wrap{position:absolute;left:-10000px;top:0;width:794px;min-height:1123px;background:#fff;color:#111;padding:30px 48px 95px;font-family:"Courier New",Courier,monospace;font-size:11pt;line-height:1.16}
@@ -86,18 +93,21 @@ button,.btn{border:0;border-radius:8px;padding:11px 14px;font-weight:700;cursor:
  .inst-col img{height:120px;max-width:145px}.inst-title{font-size:21px}
 }
 </style>
+<script src="supabase-config.js"></script>
+<script src="supabase-client.js"></script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
-<body>
+<body class="auth-pending">
+<div id="authGate" class="auth-gate"><div><h2>Validando acceso</h2><p>Comprobando usuario y permisos…</p></div></div>
 <header class="app">
-  <h1>Panel del personal controlador</h1>
-  <p>Jornada, escaneo, verificación y generación de actas</p>
+  <div><h1>Panel del personal controlador</h1><p>Jornada, escaneo, verificación y generación de actas</p></div>
+  <div class="session-box"><span id="usuarioSesion">Validando…</span><button id="cerrarSesion" class="secondary" type="button">Cerrar sesión</button></div>
 </header>
 
 <main>
-<div class="notice"><b>Prototipo de prueba:</b> no posee autenticación ni base institucional. Utilice datos ficticios. La cámara y la ubicación requieren abrir el sitio mediante HTTPS y conceder permisos.</div>
+<div class="notice"><b>Etapa 2 en prueba:</b> el acceso exige un usuario individual y los QR seguros se resuelven contra la base protegida. La cámara y la ubicación requieren HTTPS y permisos. El almacenamiento central del PDF se incorporará en el siguiente paso.</div>
 
 <section class="institucional">
   <div class="inst-head">
@@ -265,6 +275,25 @@ Toque primero “Autorizar ubicación” y después “Autorizar cámara”. Cua
 
 <script>
 const $=id=>document.getElementById(id);
+
+async function inicializarAcceso(){
+  try{
+    const {profile}=await SCD.requireActiveSession('login.html');
+    $('usuarioSesion').textContent=`${profile.full_name||profile.email} · ${profile.role}`;
+    document.body.classList.remove('auth-pending');
+  }catch(error){
+    console.error('No se pudo validar el acceso:',error);
+  }
+}
+
+$('cerrarSesion').onclick=async()=>{
+  $('cerrarSesion').disabled=true;
+  await SCD.signOut();
+  location.replace('login.html');
+};
+
+inicializarAcceso();
+
 let personas=[],inicio=null,fin=null,scanner=null;
 let actuantes=[];
 
@@ -683,51 +712,50 @@ function renderPersonas(){
 window.verificar=(i,estado)=>{personas[i].verificado=estado};
 window.quitar=i=>{personas.splice(i,1);renderPersonas()};
 
-function normalizarCredencial(p){
-  if(!p||typeof p!=='object')throw new Error('El contenido del QR no es válido.');
-
-  // Nuevo QR compacto.
-  if(Number(p.v)===1){
-    return {
-      tipo:'credencial-control-v1',
-      nombre:p.n||'',
-      ni:String(p.i||''),
-      jerarquia:p.j||'',
-      cuil:p.c||'',
-      destino:p.d||''
-    };
+function extraerTokenSeguro(texto){
+  const valor=String(texto||'').trim();
+  const coincidencia=valor.match(/^SCD1:([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i);
+  if(!coincidencia){
+    throw new Error('El QR no es una credencial segura válida. Debe comenzar con SCD1.');
   }
-
-  // Compatibilidad con QR generados por versiones anteriores.
-  if(p.tipo==='credencial-control-v1'){
-    return {
-      tipo:p.tipo,
-      nombre:p.nombre||'',
-      ni:String(p.ni||''),
-      jerarquia:p.jerarquia||'',
-      cuil:p.cuil||'',
-      destino:p.destino||''
-    };
-  }
-
-  throw new Error('El QR no pertenece al Sistema de Control Digital.');
+  return coincidencia[1];
 }
 
-function agregarPayload(datos){
-  const p=normalizarCredencial(datos);
-  if(!/^\d{6}$/.test(p.ni||''))throw new Error('N.I. inválido.');
-  if(personas.some(x=>x.ni===p.ni))throw new Error('Esta persona ya fue agregada.');
+function agregarPersonaResuelta(p){
+  if(!p||!p.ni)throw new Error('El servidor no devolvió datos válidos.');
+  if(!/^\d{6}$/.test(String(p.ni)))throw new Error('N.I. inválido.');
+  if(personas.some(x=>x.ni===String(p.ni)))throw new Error('Esta persona ya fue agregada.');
+
   personas.push({
-    nombre:p.nombre||'',
-    ni:p.ni||'',
-    jerarquia:p.jerarquia||'',
+    id:p.person_id||null,
+    nombre:p.full_name||p.nombre||'',
+    ni:String(p.ni||''),
+    jerarquia:p.rank||p.jerarquia||'',
     cuil:p.cuil||'',
-    destino:p.destino||'',
-    verificado:false
+    destino:p.service_place||p.destino||'',
+    verificado:false,
+    origen:p.person_id?'servidor':'manual'
   });
+
   actualizarDependencia();
   renderPersonas();
 }
+
+async function resolverQrSeguro(texto){
+  const token=extraerTokenSeguro(texto);
+  $('mensajePermisos').textContent='Consultando la credencial segura…';
+
+  const respuesta=await SCD.rpc(
+    'resolve_credential',
+    {p_qr_token:token},
+    {authenticated:true}
+  );
+
+  const persona=Array.isArray(respuesta)?respuesta[0]:respuesta;
+  agregarPersonaResuelta(persona);
+  $('mensajePermisos').innerHTML='<b>Credencial consultada y registrada en la auditoría.</b>';
+}
+
 renderPersonas();
 
 $('agregarManual').onclick=()=>{
@@ -736,7 +764,18 @@ $('agregarManual').onclick=()=>{
   const jerarquia=prompt('Jerarquía:'); if(!jerarquia)return;
   const cuil=prompt('CUIL XX-XXXXXXXX-X:'); if(!cuil)return;
   const destino=prompt('Lugar donde presta servicios:','Brigada Operativa Urbana - URI')||'';
-  try{agregarPayload({tipo:'credencial-control-v1',nombre,ni,jerarquia,cuil,destino})}catch(e){alert(e.message)}
+
+  try{
+    agregarPersonaResuelta({
+      full_name:nombre,
+      ni,
+      rank:jerarquia,
+      cuil,
+      service_place:destino
+    });
+  }catch(error){
+    alert(error.message);
+  }
 };
 
 $('abrirScanner').onclick=async()=>{
@@ -753,41 +792,45 @@ $('abrirScanner').onclick=async()=>{
 
   $('scannerBox').classList.remove('hidden');
   scanner=new Html5Qrcode('reader');
+
   try{
-    await scanner.start({facingMode:'environment'},{fps:10,qrbox:250},txt=>{
+    await scanner.start({facingMode:'environment'},{fps:10,qrbox:250},async txt=>{
       try{
-        agregarPayload(JSON.parse(txt));
-        navigator.vibrate?.(120);
-        scanner.stop();
+        await scanner.stop();
         $('scannerBox').classList.add('hidden');
-      }catch(e){alert(e.message)}
+        await resolverQrSeguro(txt);
+        navigator.vibrate?.(120);
+      }catch(error){
+        alert(error.message||'No se pudo consultar la credencial.');
+      }
     },()=>{});
-  }catch(e){
+  }catch(error){
     $('scannerBox').classList.add('hidden');
     $('mensajePermisos').textContent='No se pudo abrir la cámara. Autorícela desde la preparación inicial o utilice la lectura desde una imagen.';
     $('permisoCard').scrollIntoView({behavior:'smooth'});
     actualizarDiagnostico();
   }
 };
+
 $('cerrarScanner').onclick=async()=>{
-  try{if(scanner)await scanner.stop()}catch(e){}
+  try{if(scanner)await scanner.stop()}catch(_){}
   $('scannerBox').classList.add('hidden');
 };
 
-$('archivoQr').addEventListener('change',async e=>{
-  const archivo=e.target.files?.[0];
+$('archivoQr').addEventListener('change',async event=>{
+  const archivo=event.target.files?.[0];
   if(!archivo)return;
   const lectorArchivo=new Html5Qrcode('reader');
+
   try{
     const texto=await lectorArchivo.scanFile(archivo,true);
-    agregarPayload(JSON.parse(texto));
+    await resolverQrSeguro(texto);
     navigator.vibrate?.(120);
-    $('mensajePermisos').innerHTML='<b>QR leído correctamente desde la imagen.</b>';
-  }catch(err){
-    alert('No se pudo leer un QR válido desde esa imagen. Pruebe con una foto más nítida y con el QR completo.');
+  }catch(error){
+    alert(error.message||'No se pudo leer o consultar un QR seguro desde esa imagen.');
   }finally{
-    try{lectorArchivo.clear()}catch(e){}
-    e.target.value='';
+    try{lectorArchivo.clear()}catch(_){}
+    event.target.value='';
   }
 });
 

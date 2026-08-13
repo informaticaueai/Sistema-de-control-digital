@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#075985">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Acceso del controlador</title>
+<style>
+:root{--azul:#075985;--borde:#cbd5e1;--texto:#172033}
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#eef2f7;color:var(--texto)}
+header{background:var(--azul);color:white;padding:16px 20px;box-shadow:0 2px 8px #0002}
+header h1{margin:0;font-size:21px} header p{margin:5px 0 0;font-size:13px}
+main{max-width:760px;margin:20px auto;padding:0 14px 40px}
+.institucional,.card{background:#fff;border:1px solid var(--borde);border-radius:12px;padding:18px;margin-bottom:16px;box-shadow:0 3px 12px #0f172a12}
+.inst-head{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start;border-bottom:3px solid #111;padding-bottom:10px}
+.inst-col{text-align:center;font-size:12px;font-weight:700;line-height:1.45}
+.inst-col img{height:135px;max-width:180px;object-fit:contain;display:block;margin:0 auto 8px}
+.title{text-align:center;font-size:24px;font-weight:800;margin:13px 0 3px}
+.subtitle{text-align:center;color:#475569;font-size:14px}
+label{display:block;font-size:13px;font-weight:700;margin-top:12px}
+input{width:100%;margin-top:6px;padding:12px;border:1px solid #94a3b8;border-radius:8px;font:inherit}
+button,.btn{border:0;border-radius:8px;padding:12px 15px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-block}
+.primary{background:#0369a1;color:white} .secondary{background:#e2e8f0;color:#172033}
+.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:15px}
+.info{padding:12px;border-radius:8px;background:#eff6ff;border:1px solid #93c5fd;color:#1e3a8a;font-size:13px;line-height:1.45}
+.error{background:#fef2f2;border-color:#fca5a5;color:#991b1b}
+.small{font-size:12px;color:#475569}
+@media(max-width:650px){.inst-col img{height:105px;max-width:135px}.inst-col{font-size:10px}}
+</style>
+<script src="supabase-config.js"></script>
+<script src="supabase-client.js"></script>
+</head>
+<body>
+<header><h1>Acceso del personal controlador</h1><p>Sistema de Control Digital</p></header>
+<main>
+<section class="institucional">
+  <div class="inst-head">
+    <div class="inst-col"><img src="logo_provincia_recortado.png" alt="Provincia de Santa Fe">MINISTERIO DE JUSTICIA Y SEGURIDAD<br>SUBSECRETARÍA DE CONTROL</div>
+    <div class="inst-col"><img src="logo_asuntos_internos_recortado.png" alt="Asuntos Internos">UNIDAD ESPECIAL DE ASUNTOS INTERNOS<br>DELEGACIÓN ZONA CENTRO NORTE</div>
+  </div>
+  <div class="title">Sistema de Control Digital</div>
+  <div class="subtitle">Inicio de sesión individual</div>
+</section>
+
+<section class="card">
+  <div id="mensaje" class="info">Ingrese con el usuario creado y habilitado por el administrador.</div>
+  <form id="loginForm">
+    <label>Correo electrónico
+      <input id="email" type="email" autocomplete="username" required>
+    </label>
+    <label>Contraseña
+      <input id="password" type="password" autocomplete="current-password" required minlength="8">
+    </label>
+    <div class="actions">
+      <button id="loginBtn" class="primary" type="submit">Ingresar</button>
+      <a class="btn secondary" href="index.html">Volver</a>
+    </div>
+  </form>
+  <p class="small">No comparta su contraseña. Cada actuación quedará vinculada al usuario que inició sesión.</p>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const params=new URLSearchParams(location.search);
+const next=/^[a-z0-9_-]+\.html$/i.test(params.get('next')||'')
+  ?params.get('next')
+  :'controlador.html';
+
+if(params.get('inactive')==='1'){
+  $('mensaje').classList.add('error');
+  $('mensaje').textContent='La cuenta existe, pero todavía no está habilitada para utilizar el sistema.';
+}
+
+(async()=>{
+  try{
+    const session=await SCD.ensureSession();
+    if(session){
+      const profile=await SCD.getProfile();
+      if(profile?.active){
+        location.replace(next);
+      }
+    }
+  }catch(_){
+    await SCD.signOut();
+  }
+})();
+
+$('loginForm').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const button=$('loginBtn');
+  button.disabled=true;
+  button.textContent='Ingresando…';
+  $('mensaje').classList.remove('error');
+  $('mensaje').textContent='Validando usuario…';
+
+  try{
+    await SCD.signIn($('email').value,$('password').value);
+    const profile=await SCD.getProfile();
+
+    if(!profile?.active||!['admin','controller','auditor'].includes(profile.role)){
+      await SCD.signOut();
+      throw new Error('La cuenta todavía no está habilitada por el administrador.');
+    }
+
+    location.replace(next);
+  }catch(error){
+    $('mensaje').classList.add('error');
+    $('mensaje').textContent=error.message||'No se pudo iniciar sesión.';
+    button.disabled=false;
+    button.textContent='Ingresar';
+  }
+});
+</script>
+</body>
+</html>
